@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Gold &amp; Gamma: A Dynamic Hedging Simulator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Raleway:ital,wght@0,400;0,500;0,600;1,400&family=Lato:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/cob-brand.css" />
+  <link rel="stylesheet" href="styles.css" />
+  <!-- Anonymous, cookieless aggregate usage counts (GoatCounter). -->
+  <script data-goatcounter="https://epzmckee.goatcounter.com/count"
+          async src="//gc.zgo.at/count.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+  <!-- WT COB institutional masthead (shared) -->
+  <header class="cob-brand" role="banner">
+    <div class="cob-brand__inner">
+      <img class="cob-brand__seal" src="assets/cob-seal.png" alt="West Texas A&amp;M University · Paul and Virginia Engler College of Business seal">
+      <div class="cob-brand__wordmark">
+        <span class="cob-brand__university">West Texas A&amp;M University</span>
+        <span class="cob-brand__college">Paul and Virginia Engler College of Business</span>
+      </div>
+    </div>
+    <div class="cob-brand__rule"></div>
+  </header>
+
+  <main class="wrap" id="main">
+    <header class="page-header">
+      <h1>Gold &amp; Gamma: A Dynamic Hedging Simulator</h1>
+      <p class="epigraph">
+        &ldquo;Everything King Midas touched turned to gold &mdash; and a treasury that has <em>sold</em>
+        insurance against falling gold does not want a flood of it.&rdquo;
+        <span class="epigraph-source">&mdash; on the perils of one-sided wishes</span>
+      </p>
+      <p class="intro">
+        You run the risk desk in King Midas's treasury. The desk <strong>sold put options</strong> on gold &mdash;
+        downside protection that merchants bought to guard against a price slump. But Midas keeps turning the
+        kingdom to gold: every touch mints more of it. As the supply swells, the price of gold <strong>falls</strong>,
+        and the puts the desk wrote move into the money &mdash; against you. Read the market omens, choose how to
+        hedge, then watch the market reveal whether your strategy held up. The number-crunching is optional;
+        the decision is the point.
+      </p>
+    </header>
+
+    <div class="ornament" aria-hidden="true">&#10022;</div>
+
+    <!-- SECTION 1: WELCOME / OBJECTIVES -->
+    <section class="card" id="sec-welcome">
+      <h2>Your Charge</h2>
+      <p class="small">
+        The desk is <strong>short 1,000 ounces of gold puts</strong> (10 contracts &times; 100 ounces), struck at
+        <em>K</em> = 100 royal coins. Because the desk is short the puts, it <strong>loses when gold falls</strong>.
+        You will pick one hedging strategy &mdash; do nothing, hedge once and walk away, or rebalance dynamically &mdash;
+        and a random <strong>market omen</strong> will set the odds of how Midas's gold-glut plays out. Then the
+        market reveals itself and you see how each strategy would have fared.
+      </p>
+      <h3>Learning objectives</h3>
+      <ul>
+        <li>Explain why a short put position has <strong>positive delta exposure</strong> &mdash; and is hedged by <em>selling</em> gold.</li>
+        <li>Compare leaving a position naked, a static one-time hedge, and a dynamic delta hedge.</li>
+        <li>See that delta hedging <strong>reduces risk</strong> (caps the worst case) rather than maximizing return.</li>
+        <li>Separate a sound risk <em>decision</em> (ex ante) from the <em>outcome</em> the market happened to deal (ex post).</li>
+      </ul>
+      <p class="privacy-note small">
+        This page asks for no name, ID, or login, and stores nothing about you. Work only lives in this
+        browser tab; if you refresh, the activity resets. At the end you copy a short summary to paste
+        into the course discussion board yourself.
+      </p>
+      <button class="btn" id="drawBtn">Read the Omens and Begin</button>
+    </section>
+
+    <!-- SECTION 2: OMEN CARD -->
+    <section class="card hidden" id="sec-omen">
+      <h2>The Royal Astrologer's Omen</h2>
+      <div id="omenCard"></div>
+    </section>
+
+    <!-- SECTION 3: THE DESK & THE THREE FUTURES -->
+    <section class="card hidden" id="sec-brief">
+      <h2>The Desk's Position</h2>
+      <table class="data-table">
+        <thead><tr><th>Item</th><th>Value</th></tr></thead>
+        <tbody>
+          <tr><td>Put option contracts sold</td><td>10</td></tr>
+          <tr><td>Contract size</td><td>100 ounces of gold</td></tr>
+          <tr><td>Total option exposure <em>N</em></td><td>1,000 ounces</td></tr>
+          <tr><td>Strike price <em>K</em></td><td>100 royal coins / ounce</td></tr>
+          <tr><td>Starting gold price <em>S</em></td><td>100</td></tr>
+          <tr><td>Starting put value <em>P</em></td><td>8</td></tr>
+        </tbody>
+      </table>
+      <p class="small">
+        The desk is <strong>short</strong> the puts, so a <em>rising</em> put value is a loss. A short put carries
+        <strong>positive</strong> delta, so the delta hedge is to <strong>sell (short) gold</strong> &mdash; easy enough
+        for a kingdom that mints it endlessly. Option values and deltas are quoted per ounce; ignore interest, storage,
+        and transaction costs.
+      </p>
+
+      <h3>Three ways the gold-glut could unfold</h3>
+      <p class="small">Each chart plots the gold price <em>S</em> across the five stages, from today (t0) to expiration (t4). The omen above tells you how likely each is.</p>
+      <div class="diagram-grid" id="pricePaths"></div>
+
+      <h3>Three hedging strategies</h3>
+      <ul>
+        <li><strong>Naked</strong> &mdash; hold no gold at all. Collect the premium and ride the puts bare.</li>
+        <li><strong>Static hedge</strong> &mdash; sell the initial delta amount of gold once (short 600 oz), then never touch it again.</li>
+        <li><strong>Dynamic delta hedge</strong> &mdash; resell or buy back gold at every stage to keep the hedge matched to the put's delta.</li>
+      </ul>
+      <button class="btn" id="toStrategies">Continue to Size Up the Strategies</button>
+    </section>
+
+    <!-- SECTION 4: SIZE UP THE STRATEGIES -->
+    <section class="card hidden" id="sec-strategies">
+      <h2>Step 1 &mdash; Size Up the Three Strategies</h2>
+      <p class="small">
+        Here is the total profit/loss (in royal coins) each strategy would book under each possible market, plus its
+        <strong>worst case</strong> and its <strong>expected P/L</strong> under your omen's odds. Study the trade-off &mdash;
+        you do <strong>not</strong> have to compute anything to choose. If you want the full delta-hedge arithmetic, open
+        the optional drill below.
+      </p>
+
+      <div class="table-scroll">
+        <table class="data-table results-matrix" id="strategyTable">
+          <thead></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p class="scroll-hint">Tip: scroll the table sideways to see every column.</p>
+      <p class="small" id="strategyNote"></p>
+
+      <details class="math-drill" id="mathDrill">
+        <summary>Show me the math (optional delta-hedge drill)</summary>
+        <div class="math-drill__body">
+          <h3>Work the dynamic delta hedge on the Gold Glut path</h3>
+          <p class="small">
+            Take the canonical collapse &mdash; gold falls 100 &rarr; 85 (and holds) &rarr; 70 at expiration. The desk is
+            short <em>N</em> = 1,000 oz of puts. The dynamic hedge holds gold equal to <em>N</em> &times; &Delta;<sub>put</sub>
+            each stage (a negative number means <strong>short</strong> that many ounces). Fill in each cell; negative numbers
+            are allowed.
+          </p>
+
+          <h4>Targets and rebalances</h4>
+          <p class="small">Put deltas: t0 &minus;0.60, t1 &minus;0.78, t2 &minus;0.80, t3 &minus;0.76. Target gold position = <em>N</em> &times; &Delta;<sub>put</sub>.</p>
+          <div class="grid-3">
+            <div class="ev-input-card">
+              <h4>Initial target gold position (t0)</h4>
+              <input id="d-t0" type="text" inputmode="numeric" placeholder="signed oz" />
+              <div class="ev-result" id="d-t0-r"></div>
+            </div>
+            <div class="ev-input-card">
+              <h4>New target after the crash (t1)</h4>
+              <input id="d-t1" type="text" inputmode="numeric" placeholder="signed oz" />
+              <div class="ev-result" id="d-t1-r"></div>
+            </div>
+            <div class="ev-input-card">
+              <h4>Target at t2</h4>
+              <input id="d-t2" type="text" inputmode="numeric" placeholder="signed oz" />
+              <div class="ev-result" id="d-t2-r"></div>
+            </div>
+            <div class="ev-input-card">
+              <h4>Target at t3</h4>
+              <input id="d-t3" type="text" inputmode="numeric" placeholder="signed oz" />
+              <div class="ev-result" id="d-t3-r"></div>
+            </div>
+          </div>
+
+          <h4>Interval P/L and the bottom line</h4>
+          <p class="small">
+            Gold P/L over an interval = (gold position held during it) &times; (<em>S</em><sub>new</sub> &minus; <em>S</em><sub>old</sub>).
+            Short put P/L = <em>N</em> &times; (<em>P</em><sub>old</sub> &minus; <em>P</em><sub>new</sub>). Hedged P/L = the sum.
+          </p>
+          <div class="grid-3">
+            <div class="ev-input-card">
+              <h4>Gold P/L, crash interval (t0&rarr;t1)</h4>
+              <input id="d-gold1" type="text" inputmode="numeric" placeholder="coins" />
+              <div class="ev-result" id="d-gold1-r"></div>
+            </div>
+            <div class="ev-input-card">
+              <h4>Short put P/L, crash interval</h4>
+              <input id="d-put1" type="text" inputmode="numeric" placeholder="coins" />
+              <div class="ev-result" id="d-put1-r"></div>
+            </div>
+            <div class="ev-input-card">
+              <h4>Cumulative dynamic-hedged P/L (all 4 intervals)</h4>
+              <input id="d-cum" type="text" inputmode="numeric" placeholder="coins" />
+              <div class="ev-result" id="d-cum-r"></div>
+            </div>
+          </div>
+          <button class="btn" id="checkDrill">Check the Math</button>
+          <div class="feedback" id="drillFeedback" aria-live="polite"></div>
+        </div>
+      </details>
+
+      <button class="btn" id="toChoice">Continue to Choose Your Hedge</button>
+    </section>
+
+    <!-- SECTION 5: STRATEGY CHOICE -->
+    <section class="card hidden" id="sec-choice">
+      <h2>Step 2 &mdash; Choose Your Hedge</h2>
+      <p class="small" id="choicePrompt">Given the omen, how should the desk hedge its short puts? Then justify it briefly.</p>
+      <div class="choice-options" id="choiceOptions" role="radiogroup" aria-labelledby="choicePrompt">
+        <label><input type="radio" name="strategy" value="naked" /> Naked &mdash; hold no gold</label>
+        <label><input type="radio" name="strategy" value="static" /> Static hedge &mdash; sell 600 oz once, never rebalance</label>
+        <label><input type="radio" name="strategy" value="dynamic" /> Dynamic delta hedge &mdash; rebalance at every stage</label>
+      </div>
+      <label class="field-label" for="justification">Your reasoning:</label>
+      <textarea id="justification" rows="4" placeholder="Why is this the right hedge under your omen?"></textarea>
+      <button class="btn" id="submitChoice">Submit Choice</button>
+      <div class="feedback" id="choiceFeedback" aria-live="polite"></div>
+      <button class="btn hidden" id="toReveal">Reveal the Market</button>
+    </section>
+
+    <!-- SECTION 6: MARKET REVEAL & RESULTS -->
+    <section class="card hidden" id="sec-reveal">
+      <h2>Step 3 &mdash; The Market Reveal</h2>
+      <p class="small">The market unfolds using the probabilities on your omen card.</p>
+      <button class="btn" id="revealBtn">Reveal the Market</button>
+      <div id="revealResult" role="region" aria-label="Market result" tabindex="-1"></div>
+      <div class="reminder-box hidden" id="revealReminder">
+        Delta hedging does not make money &mdash; it gives up some of the upside in exchange for a far smaller worst case.
+        Judge a hedge by the disasters it prevents across the markets you <em>might</em> have drawn, not by the single
+        path that happened to occur.
+      </div>
+      <div class="reveal-actions hidden" id="revealActions">
+        <button class="btn btn-ghost" id="replayBtn">Face Another Market</button>
+        <button class="btn" id="toReflect">Continue to Reflection</button>
+      </div>
+    </section>
+
+    <!-- SECTION 7: REFLECTION & DISCUSSION SUMMARY -->
+    <section class="card hidden" id="sec-reflect">
+      <h2>Step 4 &mdash; Reflection &amp; Discussion Summary</h2>
+      <label class="field-label" for="reflection">
+        The naked and static books keep the full upside when the glut never comes, but expose the desk to a ruinous
+        worst case; the dynamic hedge has by far the smallest worst case yet gives up some upside and can even trail
+        the static hedge in a whipsaw. Which would you run as a risk manager, and why?
+      </label>
+      <textarea id="reflection" rows="4" placeholder="Your reflection&hellip;"></textarea>
+
+      <div class="summary-actions">
+        <button class="btn" id="copyBtn">Copy Discussion Summary</button>
+        <button class="btn btn-ghost" id="printBtn">Print / Save as PDF</button>
+      </div>
+      <div class="copy-status" id="copyStatus" role="status" aria-live="polite"></div>
+      <pre id="summary"></pre>
+    </section>
+  </main>
+
+  <footer class="bottombar">
+    <span>Gold &amp; Gamma: A Dynamic Hedging Simulator &mdash; a teaching simulation on delta hedging and the Greeks. Made by Eric McKee.</span>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

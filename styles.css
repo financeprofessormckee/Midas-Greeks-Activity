@@ -1,0 +1,524 @@
+/* --- Base --- */
+body {
+  font-family: 'Lato', Arial, sans-serif;
+  margin: 0;
+  background: #f5efe0;
+  color: #2c2416;
+}
+
+.wrap { max-width: 940px; margin: 0 auto; padding: 28px 20px; }
+
+.hidden { display: none !important; }
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px; height: 1px;
+  padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0,0,0,0);
+  white-space: nowrap; border: 0;
+}
+
+/* High-contrast focus ring for keyboard users (WCAG 2.4.7). */
+:focus-visible {
+  outline: 3px solid #5C0025;
+  outline-offset: 2px;
+}
+
+/* Skip link: off-screen until focused, then anchored top-left (WCAG 2.4.1). */
+.skip-link {
+  position: absolute;
+  left: 8px;
+  top: -48px;
+  z-index: 1000;
+  background: #5C0025;
+  color: #f5efe0;
+  padding: 9px 16px;
+  border-radius: 0 0 6px 6px;
+  font-family: 'Raleway', Arial, sans-serif;
+  text-decoration: none;
+  transition: top 0.15s ease-in;
+}
+.skip-link:focus { top: 0; }
+
+/* --- Page header --- */
+.page-header { text-align: center; padding: 32px 16px 24px; }
+
+h1 {
+  font-family: 'Raleway', Arial, sans-serif;
+  font-size: 2.3rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  margin: 0 0 4px;
+  color: #1e1609;
+  padding-bottom: 14px;
+  border-bottom: 2px solid #b89a5a;
+}
+
+.epigraph {
+  font-style: italic;
+  font-size: 0.95rem;
+  color: #5a4a30;
+  max-width: 680px;
+  margin: 16px auto 10px;
+  line-height: 1.7;
+}
+
+.epigraph-source {
+  display: block;
+  font-style: normal;
+  font-size: 0.85rem;
+  color: #7a6040;
+  margin-top: 6px;
+  letter-spacing: 0.02em;
+}
+
+.intro {
+  font-size: 0.98rem;
+  color: #3a2e1c;
+  max-width: 680px;
+  margin: 10px auto 0;
+  line-height: 1.7;
+}
+
+/* --- Ornament divider --- */
+.ornament {
+  text-align: center;
+  color: #b89a5a;
+  font-size: 1.4rem;
+  margin: 6px 0;
+  letter-spacing: 0.5em;
+  user-select: none;
+}
+
+/* --- Cards --- */
+.card {
+  background: #fdfaf4;
+  border: 1px solid #c8b99a;
+  border-radius: 10px;
+  padding: 20px 24px;
+  margin: 14px 0;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.07);
+}
+
+h2 {
+  font-family: 'Raleway', Arial, sans-serif;
+  font-size: 1.3rem;
+  font-weight: 600;
+  color: #1e1609;
+  margin: 0 0 12px;
+}
+
+.card h3 {
+  font-family: 'Raleway', Arial, sans-serif;
+  font-weight: 400;
+  font-style: italic;
+  margin: 18px 0 6px;
+  font-size: 1.05rem;
+  color: #3a2c18;
+}
+
+.card ul { margin: 8px 0; padding-left: 1.3rem; }
+.card li { margin: 7px 0; line-height: 1.6; }
+
+.formula-list li { font-family: Consolas, 'Lucida Console', monospace; font-size: 0.92rem; }
+
+/* --- Small / helper text --- */
+.small { font-size: 0.92rem; color: #5a4a30; line-height: 1.6; }
+
+/* --- Buttons --- */
+.btn {
+  background: #5C0025;
+  color: #f5efe0;
+  border: none;
+  border-radius: 6px;
+  padding: 10px 22px;
+  font-family: 'Raleway', Arial, sans-serif;
+  font-size: 0.95rem;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  margin-top: 14px;
+}
+.btn:hover  { background: #45001c; }
+.btn:active { background: #350015; }
+.btn:focus  { outline: 2px solid #8a6a1a; outline-offset: 2px; }
+
+.btn-ghost {
+  background: transparent;
+  color: #5C0025;
+  border: 1px solid #5C0025;
+}
+.btn-ghost:hover { background: #f0e6d8; }
+
+/* --- Data tables --- */
+.table-scroll { overflow-x: auto; }
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 10px 0 4px;
+  font-size: 0.95rem;
+}
+
+.data-table th, .data-table td {
+  border: 1px solid #c8b99a;
+  padding: 8px 12px;
+  text-align: center;
+}
+
+.data-table thead th {
+  background: #efe6d2;
+  font-family: 'Raleway', Arial, sans-serif;
+  font-weight: 600;
+  color: #1e1609;
+}
+
+.data-table tbody tr:nth-child(even) { background: #f7f1e3; }
+
+.data-table td:first-child, .data-table th:first-child { text-align: left; }
+
+/* --- Input cards (per-field entry) --- */
+.grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 12px 0; }
+
+.ev-input-card {
+  background: #f7f1e3;
+  border: 1px solid #c8b99a;
+  border-radius: 8px;
+  padding: 12px 14px;
+}
+.ev-input-card h4 {
+  font-family: 'Raleway', Arial, sans-serif;
+  margin: 0 0 8px;
+  font-size: 1rem;
+  color: #1e1609;
+  font-weight: 600;
+}
+.ev-input-card input {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: Consolas, 'Lucida Console', monospace;
+  font-size: 0.95rem;
+  border: 1px solid #7a6a45;
+  border-radius: 4px;
+  padding: 6px 8px;
+  background: #fffdf8;
+  color: #2c2416;
+}
+.ev-input-card input:focus {
+  outline: 2px solid #8a6a1a;
+  outline-offset: 1px;
+  border-color: #8a6a1a;
+}
+
+.ev-result { font-size: 0.85rem; margin-top: 8px; min-height: 1em; }
+.ev-result.ok  { color: #2d5a3d; }
+.ev-result.ok::before  { content: "\2714  "; font-weight: 700; }
+.ev-result.bad { color: #8b2020; }
+.ev-result.bad::before { content: "\2718  "; font-weight: 700; }
+
+/* --- Choice options --- */
+.choice-options { margin: 12px 0; }
+.choice-options label { display: block; margin: 8px 0; font-size: 1rem; cursor: pointer; }
+
+.field-label { display: block; margin: 14px 0 6px; font-weight: 700; color: #3a2e1c; }
+
+textarea {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: 'Lato', Arial, sans-serif;
+  font-size: 0.95rem;
+  border: 1px solid #7a6a45;
+  border-radius: 6px;
+  padding: 10px 12px;
+  background: #fffdf8;
+  color: #2c2416;
+  resize: vertical;
+}
+
+/* --- Feedback boxes --- */
+.feedback { margin-top: 14px; }
+
+.feedback-box {
+  padding: 12px 16px;
+  border-radius: 8px;
+  border-left: 6px solid;
+  font-size: 0.95rem;
+  line-height: 1.6;
+}
+.feedback-good    { background: #eaf2ea; border-color: #4a7c59; color: #1e3d28; }
+.feedback-partial { background: #f9f0dc; border-color: #9a6b00; color: #5a3e00; }
+.feedback-info    { background: #ecf0f5; border-color: #3a5a7c; color: #1e2d3d; }
+.feedback-bad     { background: #f7e9e9; border-color: #8b2020; color: #4a1010; }
+
+.feedback-box ul { margin: 6px 0 0; padding-left: 1.2rem; }
+.feedback-box li { margin: 4px 0; }
+
+/* --- Comparison bars --- */
+.bar-chart { margin: 18px 0 6px; }
+.bar-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 10px 0;
+}
+.bar-label {
+  flex: 0 0 130px;
+  font-family: 'Raleway', Arial, sans-serif;
+  font-weight: 600;
+  color: #1e1609;
+}
+.bar-track {
+  flex: 1;
+  background: #efe6d2;
+  border: 1px solid #c8b99a;
+  border-radius: 4px;
+  height: 28px;
+  position: relative;
+  overflow: hidden;
+}
+.bar {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  padding-left: 10px;
+  color: #fffdf8;
+  font-family: Consolas, 'Lucida Console', monospace;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+.bar-loss       { background: #8b2020; }
+.bar-loss-small { background: #b89a5a; color: #1e1609; }
+
+/* --- Reveal headline / reminder --- */
+.reminder-box {
+  margin-top: 14px;
+  padding: 12px 16px;
+  background: #f2ecdc;
+  border-left: 6px solid #b89a5a;
+  border-radius: 8px;
+  font-size: 0.92rem;
+  line-height: 1.6;
+  color: #4a3a1c;
+}
+.payoff-highlight { font-weight: 700; color: #2d5a3d; }
+.payoff-loss { font-weight: 700; color: #8b2020; }
+
+/* --- Summary --- */
+.summary-actions { margin-top: 16px; display: flex; gap: 12px; flex-wrap: wrap; }
+.copy-status { font-size: 0.9rem; color: #2d5a3d; margin-top: 8px; min-height: 1em; }
+
+pre#summary {
+  white-space: pre-wrap;
+  font-family: Consolas, 'Lucida Console', monospace;
+  font-size: 0.88rem;
+  background: #fdf8ee;
+  border: 1px solid #c8b99a;
+  border-radius: 6px;
+  padding: 14px 16px;
+  color: #3a2e1c;
+  margin-top: 14px;
+}
+
+/* --- Footer --- */
+.bottombar {
+  text-align: center;
+  font-size: 11px;
+  color: #6e655a;
+  padding: 8px;
+  border-top: 1px solid #b89a5a;
+}
+
+/* --- Responsive --- */
+@media (max-width: 720px) {
+  .grid-3 { grid-template-columns: 1fr; }
+  .diagram-grid { grid-template-columns: 1fr; }
+  .dist-grid { grid-template-columns: 1fr; }
+  h1 { font-size: 1.8rem; }
+  .bar-label { flex-basis: 100px; }
+}
+
+/* --- Privacy note --- */
+.privacy-note {
+  margin-top: 16px;
+  padding: 10px 14px;
+  background: #f2ecdc;
+  border-left: 4px solid #b89a5a;
+  border-radius: 4px;
+}
+
+/* --- Omen card (reused prophecy styling) --- */
+.prophecy {
+  border: 2px solid #b89a5a;
+  border-radius: 10px;
+  padding: 18px 20px;
+  background: linear-gradient(180deg, #fdf8ee 0%, #f5ead2 100%);
+}
+.prophecy-title {
+  font-family: 'Raleway', Arial, sans-serif;
+  font-size: 1.25rem;
+  font-weight: 600;
+  font-variant: small-caps;
+  letter-spacing: 0.05em;
+  color: #5C0025;
+  margin: 0 0 4px;
+}
+.prophecy-flavor { font-style: italic; color: #5a4a30; margin: 0 0 12px; line-height: 1.6; }
+
+/* --- Price-path charts (small multiples) --- */
+.diagram-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 12px 0; }
+.diagram {
+  margin: 0;
+  background: #f7f1e3;
+  border: 1px solid #c8b99a;
+  border-radius: 8px;
+  padding: 8px 8px 4px;
+}
+.diagram svg { width: 100%; height: auto; display: block; }
+.diagram figcaption {
+  text-align: center;
+  font-family: 'Raleway', Arial, sans-serif;
+  font-weight: 600;
+  font-size: 0.9rem;
+  color: #1e1609;
+  margin-top: 2px;
+}
+.diag-axis  { stroke: #8a7a55; stroke-width: 1; }
+.diag-zero  { stroke: #8a7a55; stroke-width: 1; stroke-dasharray: 3 3; }
+.diag-line  { fill: none; stroke: #5C0025; stroke-width: 2; }
+.diag-dot   { fill: #b89a5a; stroke: #5C0025; stroke-width: 1; }
+.diag-val   { font-size: 9px; fill: #3a2e1c; text-anchor: middle; font-family: Consolas, monospace; }
+.diag-tick  { font-size: 9px; fill: #5a4a30; }
+.diag-axis-title { font-size: 9px; fill: #5a4a30; font-style: italic; }
+
+/* --- P/L distribution charts (paired bar charts on the reveal) --- */
+.dist-grid { grid-template-columns: repeat(2, 1fr); }
+.dist-bar-pos { fill: #2d5a3d; }
+.dist-bar-neg { fill: #8b2020; }
+.dist-bar-realized { stroke: #1e1609; stroke-width: 2; }
+.dist-ev   { stroke: #5C0025; stroke-width: 1.5; stroke-dasharray: 4 3; }
+.dist-zero { stroke: #8a7a55; stroke-width: 1; }
+
+/* --- Optional math drill --- */
+.math-drill {
+  margin: 18px 0;
+  border: 1px dashed #b89a5a;
+  border-radius: 8px;
+  background: #faf4e6;
+}
+.math-drill > summary {
+  cursor: pointer;
+  padding: 12px 16px;
+  font-family: 'Raleway', Arial, sans-serif;
+  font-weight: 600;
+  color: #5C0025;
+  list-style-position: inside;
+}
+.math-drill > summary:hover { color: #45001c; }
+.math-drill__body { padding: 0 16px 16px; }
+.math-drill__body h4 {
+  font-family: 'Raleway', Arial, sans-serif;
+  font-size: 1rem;
+  color: #1e1609;
+  margin: 16px 0 4px;
+}
+
+/* --- Reveal headline --- */
+.reveal-headline {
+  font-family: 'Raleway', Arial, sans-serif;
+  font-size: 1.2rem;
+  font-weight: 600;
+  margin: 14px 0 6px;
+  color: #5C0025;
+}
+
+/* --- Counterfactual results matrix --- */
+.results-matrix .prob { font-weight: 400; font-size: 0.78rem; color: #5a4a30; }
+.results-matrix .col-realized { background: #f3e6c6; }
+.results-matrix thead .col-realized { background: #e7d5a8; }
+.results-matrix .row-chosen td { font-weight: 700; }
+.results-matrix .ev-best { background: #eaf2ea; font-weight: 700; }
+.tag-you { color: #5C0025; font-weight: 700; font-size: 0.82rem; }
+.tag-opt { color: #2d5a3d; font-weight: 600; font-size: 0.82rem; }
+
+/* --- Two-axis verdict --- */
+.verdict {
+  margin-top: 16px;
+  border: 1px solid #c8b99a;
+  border-radius: 8px;
+  background: #fdf8ee;
+  padding: 4px 16px 12px;
+}
+.verdict-axis { padding: 12px 0; border-bottom: 1px solid #e7dcc2; line-height: 1.6; font-size: 0.95rem; }
+.verdict-axis:last-of-type { border-bottom: none; }
+.verdict-tag {
+  display: inline-block;
+  font-family: 'Raleway', Arial, sans-serif;
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #fff;
+  background: #5C0025;
+  border-radius: 4px;
+  padding: 2px 8px;
+  margin-right: 8px;
+  vertical-align: middle;
+}
+.verdict-synthesis {
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  background: #f2ecdc;
+  border-left: 4px solid #b89a5a;
+  border-radius: 4px;
+  font-size: 0.95rem;
+  line-height: 1.6;
+}
+.lesson-title {
+  display: block;
+  font-family: 'Raleway', Arial, sans-serif;
+  font-weight: 600;
+  color: #5C0025;
+  margin-bottom: 4px;
+}
+.lesson-coda { display: block; margin-top: 8px; color: #5a4a30; }
+
+/* --- Reveal actions --- */
+.reveal-actions { margin-top: 16px; display: flex; gap: 12px; flex-wrap: wrap; }
+
+/* Shown by default; JS hides it when the results matrix fits without scrolling. */
+.scroll-hint {
+  margin: 6px 0 0;
+  font-size: 0.8rem;
+  font-style: italic;
+  color: #7a6040;
+}
+
+/* Phones: tighten the wide tables and stack the charts. */
+@media (max-width: 560px) {
+  .card { padding: 16px 14px; }
+
+  .diagram-grid { grid-template-columns: 1fr; }
+  .dist-grid { grid-template-columns: 1fr; }
+  .diagram svg { max-height: 220px; }
+
+  .data-table { font-size: 0.82rem; }
+  .data-table th, .data-table td { padding: 6px 6px; }
+
+  .results-matrix { font-size: 0.72rem; }
+  .results-matrix th, .results-matrix td { padding: 5px 3px; }
+  .results-matrix .prob { font-size: 0.64rem; }
+  .results-matrix .tag-you, .results-matrix .tag-opt { font-size: 0.66rem; display: inline-block; }
+  .results-matrix th:first-child,
+  .results-matrix td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: #fdfaf4;
+  }
+  .results-matrix thead th:first-child { background: #efe6d2; }
+  .results-matrix tbody tr:nth-child(even) td:first-child { background: #f7f1e3; }
+}
+
+@media print {
+  .btn, .summary-actions, .reveal-actions, .privacy-note, .math-drill { display: none !important; }
+  .card { box-shadow: none; page-break-inside: avoid; }
+  .hidden { display: block !important; }
+}
