@@ -23,6 +23,10 @@ To help students understand the underlying math, the tool relies on the followin
 * **Reveal & scoring:** Each strategy's realized P/L is computed against the simulated market
   path and shown alongside the theoretically "lowest-risk" choice for comparison.
 
+### Accessibility
+
+This activity has been audited against WCAG 2.2 Level AA, and against WCAG 2.1 Level AA including 4.1.1 Parsing. It conforms to both. The full conformance report, with measured contrast ratios and the ADA Title II statement, is in [ACCESSIBILITY.md](ACCESSIBILITY.md).
+
 ### License and Citation
 
 The source code for this web application is licensed under the [MIT License](LICENSE). You
