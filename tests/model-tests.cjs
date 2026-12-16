@@ -87,4 +87,21 @@ for (const [key, expected] of omenCases) {
 
 checkWorstCases({ probs: [0, 0.5, 0.5] }, 'Zero chance of a glut', [8000, 6800, 5150], 'naked', 8000);
 
+// The optional drill asks for the short-put P/L and the cumulative hedged P/L
+// on the Gold Glut path, so its on-screen text must quote every gold price and
+// put value that path uses (issue #4). Values come from the app's own path data.
+const pageHTML = readFileSync(join(__dirname, '..', 'index.html'), 'utf8');
+const drillMatch = pageHTML.match(/<details class="math-drill" id="mathDrill">([\s\S]*?)<\/details>/);
+assert.ok(drillMatch, 'index.html contains the math drill');
+const drillText = drillMatch[1]
+  .replace(/<[^>]+>/g, '')
+  .replace(/&minus;/g, '-')
+  .replace(/&[a-z]+;/g, ' ')
+  .replace(/\s+/g, ' ');
+const stageList = values => values.map((value, i) => `t${i} ${value}`).join(', ');
+equal(drillText.includes(`gold price S: ${stageList(glut.S)}`), true,
+  'The drill shows the gold price at every stage of the Gold Glut path');
+equal(drillText.includes(`Put value P per ounce: ${stageList(glut.P)}`), true,
+  'The drill shows the put value at every stage of the Gold Glut path');
+
 console.log(`${checks} hedge model checks passed.`);
