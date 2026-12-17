@@ -87,4 +87,124 @@ for (const [key, expected] of omenCases) {
 
 checkWorstCases({ probs: [0, 0.5, 0.5] }, 'Zero chance of a glut', [8000, 6800, 5150], 'naked', 8000);
 
+const extra = runInContext(`({ CONFIG, STRATEGIES, parseNumberInput, isClose,
+  checkDrill, selectLesson, LESSON_LIBRARY })`, context);
+
+// The static hedge is sized once at N x |delta_t0| = 1,000 x 0.60.
+equal(extra.CONFIG.staticHedge, 600, 'Static hedge sells N x |delta at t0| ounces');
+for (const path of model.PATHS) {
+  equal(path.P.at(-1), Math.max(extra.CONFIG.K - path.S.at(-1), 0),
+    `${path.key}: expiry put value is intrinsic max(K - S, 0)`);
+  equal(path.delta.at(-1), null, `${path.key}: no hedge target is set at expiry`);
+}
+
+// Dynamic hedge on the Glut, interval by interval, worked by hand:
+//   t0-t1: -600 oz x (85 - 100) = +9,000 gold; 1,000 x (8 - 18) = -10,000 puts.
+//   t1-t2: -780 oz x 0 = 0;                    1,000 x (18 - 22) = -4,000.
+//   t2-t3: -800 oz x 0 = 0;                    1,000 x (22 - 17) = +5,000.
+//   t3-t4: -760 oz x (70 - 85) = +11,400;      1,000 x (17 - 30) = -13,000.
+const glutTargets = [-600, -780, -800, -760];
+const glutIntervals = [-1000, -4000, 5000, -1600];
+for (let i = 0; i < 4; i++) {
+  close(extra.CONFIG.N * glut.delta[i], glutTargets[i], `Glut: dynamic target at t${i}`);
+  close(model.goldPL(glutTargets[i], glut, i) + model.shortPutPL(glut, i), glutIntervals[i],
+    `Glut: dynamic hedge P/L over interval ${i + 1}`);
+}
+
+// Static hedge on the whipsaw: the gold leg nets to zero (+9,000 then -9,000)
+// and the short puts keep the full 8,000 premium.
+let staticGold = 0;
+const whipsaw = model.pathByKey('whipsaw');
+for (let i = 0; i < 4; i++) staticGold += model.goldPL(-600, whipsaw, i);
+close(staticGold, 0, 'Whipsaw: the static gold leg round-trips to zero');
+
+// Drill input parsing accepts commas, spaces and a typographic minus sign.
+const parseCases = [
+  ['1,000', 1000], [' -600 ', -600], ['\u2212780', -780], ['\u2212 10,000', -10000], ['9000', 9000],
+];
+for (const [input, expected] of parseCases) {
+  equal(extra.parseNumberInput(input), expected, `Drill parses ${JSON.stringify(input)}`);
+}
+for (const input of ['', '   ', 'abc', undefined, 600]) {
+  equal(Number.isNaN(extra.parseNumberInput(input)), true, `Drill rejects ${JSON.stringify(input)}`);
+}
+equal(extra.isClose(100.5, 100), true, 'Drill accepts an answer exactly 0.5 off');
+equal(extra.isClose(99.4, 100), false, 'Drill rejects an answer more than 0.5 off');
+equal(extra.isClose(NaN, 0), false, 'Drill rejects a blank answer');
+equal(extra.isClose(Infinity, Infinity), false, 'Drill rejects a non-finite answer');
+
+// Run the drill check against a stub page.
+function stubPage(values) {
+  const elements = {};
+  const element = id => elements[id] ??= {
+    value: values[id] ?? '', textContent: '', innerHTML: '', classes: new Set(),
+    classList: {
+      add(name) { elements[id].classes.add(name); },
+      remove(...names) { names.forEach(name => elements[id].classes.delete(name)); },
+    },
+  };
+  context.document.getElementById = element;
+  return element;
+}
+
+const handAnswers = {
+  'd-t0': '-600', 'd-t1': '\u2212780', 'd-t2': '-800', 'd-t3': '-760',
+  'd-gold1': '9,000', 'd-put1': '-10,000', 'd-cum': '-1600',
+};
+let page = stubPage(handAnswers);
+extra.checkDrill();
+for (const id of Object.keys(handAnswers)) {
+  equal(page(`${id}-r`).classes.has('ok'), true, `Drill marks the hand-worked ${id} answer correct`);
+}
+equal(page('drillFeedback').innerHTML.includes('feedback-good'), true, 'All-correct drill shows the success feedback');
+
+// Common sign errors: treating the hedge gain and the put loss as the other way round.
+page = stubPage({ ...handAnswers, 'd-gold1': '-9000', 'd-put1': '10000' });
+extra.checkDrill();
+equal(page('d-gold1-r').classes.has('bad'), true, 'Drill flags a sign error on the gold leg');
+equal(page('d-gold1-r').textContent.startsWith('Expected +9,000.'), true, 'Drill states the expected gold-leg P/L');
+equal(page('d-put1-r').classes.has('bad'), true, 'Drill flags a sign error on the short-put leg');
+equal(page('d-t0-r').classes.has('ok'), true, 'Drill still credits the correct answers');
+equal(page('drillFeedback').innerHTML.includes('feedback-partial'), true, 'Drill with errors shows the partial feedback');
+
+page = stubPage({});
+extra.checkDrill();
+equal(page('d-cum-r').classes.has('bad'), true, 'An empty drill is not marked correct');
+context.document.getElementById = () => ({ addEventListener() {} });
+
+// Debrief lesson chosen for each kind of run, built the way the reveal builds it.
+function lessonFor(strategyKey, omen, pathKey) {
+  const chosen = model.strategyByKey(strategyKey);
+  const path = model.pathByKey(pathKey);
+  const opt = model.optimalStrategy(omen);
+  const myPL = chosen.totalPL(path);
+  const ctx = { chosen, o: omen, myPL, path, opt,
+    decisionGood: strategyKey === opt.key, outcomeGood: myPL >= 0 };
+  const key = extra.selectLesson(ctx);
+  return { key, lesson: extra.LESSON_LIBRARY[key](ctx) };
+}
+
+const loom = model.OMENS.find(card => card.key === 'loom');
+const noGlut = { probs: [0, 0.5, 0.5] };
+const lessonCases = [
+  // Strategy, omen, realized path, lesson
+  ['dynamic', loom, 'whipsaw', 'gammaWhipsaw'],      // +5,150 trails static +8,000
+  ['dynamic', loom, 'glut', 'paidInSafety'],         // lowest risk, but -1,600
+  ['naked', loom, 'glut', 'tailYouLeftOpen'],        // risky and -22,000
+  ['static', loom, 'glut', 'tailYouLeftOpen'],       // risky and -4,000
+  ['naked', loom, 'steady', 'luckFlattersRisk'],     // risky but +8,000
+  ['dynamic', loom, 'steady', 'overHedgedCalm'],     // lowest risk and +6,960
+  ['naked', noGlut, 'whipsaw', 'defensibleAndKind'], // lowest risk without a glut, +8,000
+];
+for (const [strategyKey, omen, pathKey, expected] of lessonCases) {
+  equal(lessonFor(strategyKey, omen, pathKey).key, expected, `${strategyKey} on ${pathKey}: debrief lesson`);
+}
+
+const whipsawLesson = lessonFor('dynamic', loom, 'whipsaw').lesson.body;
+equal(whipsawLesson.includes('+5,150') && whipsawLesson.includes('+8,000'), true,
+  'Gamma lesson quotes the dynamic and static whipsaw results');
+const safetyLesson = lessonFor('dynamic', loom, 'glut').lesson.body;
+equal(safetyLesson.includes('\u22121,600') && safetyLesson.includes('\u221222,000'), true,
+  'Safety lesson quotes the hedged and naked glut losses');
+
 console.log(`${checks} hedge model checks passed.`);
