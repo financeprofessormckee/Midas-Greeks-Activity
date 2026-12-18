@@ -26,7 +26,8 @@ To help students understand the underlying math, the tool relies on the followin
 ### Model tests
 
 Run `node tests/model-tests.cjs` from the repository root to check hedge P/L, expected
-P/L, and worst-case strategy selection. The tests use only Node.js built-ins.
+P/L, worst-case strategy selection, the delta-hedge drill's answer key and input checking,
+and which debrief lesson each kind of run receives. The tests use only Node.js built-ins.
 
 ### Accessibility
 
