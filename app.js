@@ -368,6 +368,128 @@ function renderDistribution(chosen, omen, realizedKey) {
     </div>`;
 }
 
+/* ----------------- Interval-by-interval comparison ----------------- */
+
+// Gold held during interval i. Each position is set at t_i, before the move.
+function goldPosition(strategyKey, path, i) {
+  if (strategyKey === "naked") return 0;
+  if (strategyKey === "static") return -CONFIG.staticHedge;
+  return CONFIG.N * path.delta[i];
+}
+
+// The student's hedge beside one alternative: the dynamic hedge, or the static
+// hedge if they chose dynamic. gap is always the student's P/L minus the other's.
+function compareHedges(chosenKey, path) {
+  const otherKey = chosenKey === "dynamic" ? "static" : "dynamic";
+  const leg = (key, i) => {
+    const pos = goldPosition(key, path, i);
+    const gold = goldPL(pos, path, i);
+    return { pos, gold, net: gold + shortPutPL(path, i) };
+  };
+  const rows = [0, 1, 2, 3].map((i) => {
+    const mine = leg(chosenKey, i);
+    const other = leg(otherKey, i);
+    return {
+      label: `t${i} → t${i + 1}`,
+      from: path.S[i], to: path.S[i + 1], delta: path.delta[i],
+      put: shortPutPL(path, i), mine, other, gap: mine.net - other.net,
+    };
+  });
+  const sum = (get) => rows.reduce((acc, r) => acc + get(r), 0);
+  return {
+    chosen: strategyByKey(chosenKey), other: strategyByKey(otherKey), rows,
+    totals: {
+      put: sum((r) => r.put),
+      mine: { gold: sum((r) => r.mine.gold), net: sum((r) => r.mine.net) },
+      other: { gold: sum((r) => r.other.gold), net: sum((r) => r.other.net) },
+      gap: sum((r) => r.gap),
+    },
+    decisive: rows.reduce((best, r) => (Math.abs(r.gap) > Math.abs(best.gap) ? r : best)),
+  };
+}
+
+function explainDecisiveInterval(c) {
+  const r = c.decisive;
+  const count = (n) => Math.abs(Math.round(n)).toLocaleString("en-US");
+  const name = (s) => (s.key === "naked" ? "naked book" : s.label.toLowerCase());
+  const holding = (pos) => (Math.round(pos) === 0 ? "holding no gold" : `short ${count(pos)} oz`);
+
+  // The larger short position is the one that gains more when gold falls.
+  const mineShorter = r.mine.pos < r.other.pos;
+  const shorter = mineShorter ? c.chosen : c.other;
+  const verb = r.to > r.from ? "cost it" : "earned it";
+  const rest = c.totals.gap - r.gap;
+  const othersMatch = c.rows.every((x) => x === r || Math.abs(x.gap) < 0.5);
+
+  const closing = othersMatch
+    ? `The two had the same P/L in each of the other three intervals, so this one explains the entire ` +
+      `${count(c.totals.gap)}-coin difference in final P/L.`
+    : `Your P/L minus the ${name(c.other)}'s was ${fmt(r.gap)} here and ${fmt(rest)} across the other three ` +
+      `intervals, which leaves ${fmt(c.totals.gap)} in final P/L.`;
+
+  return `<p><strong>${r.label}</strong> made the largest difference. Gold ${r.to > r.from ? "rose" : "fell"} from ` +
+    `${r.from} to ${r.to}. The put delta was ${fmtDelta(r.delta)} when the interval opened, and your ` +
+    `${name(c.chosen)} was ${holding(r.mine.pos)} while the ${name(c.other)} was ${holding(r.other.pos)}.</p>` +
+    `<p>The ${name(shorter)} was short ${count(r.mine.pos - r.other.pos)} oz more, which ${verb} ` +
+    `${count(r.gap)} coins on that move. ${closing}</p>`;
+}
+
+function fmtDelta(d) { return (d < 0 ? "−" : "") + Math.abs(d).toFixed(2); }
+
+function hedgeComparisonHTML(chosenKey, path) {
+  const c = compareHedges(chosenKey, path);
+  const legCells = (leg) => `<td class="group-start">${fmt(leg.pos)}</td><td>${fmt(leg.gold)}</td><td>${fmt(leg.net)}</td>`;
+  const legHeads =
+    `<th scope="col" class="group-start">Gold held (oz)</th><th scope="col">Gold P/L</th><th scope="col">Net P/L</th>`;
+  const body = c.rows.map((r) =>
+    `<tr><th scope="row">${r.label}</th><td>${r.from} &rarr; ${r.to}</td><td>${fmtDelta(r.delta)}</td>` +
+    `<td>${fmt(r.put)}</td>${legCells(r.mine)}${legCells(r.other)}</tr>`
+  ).join("");
+  const totalCells = (t) => `<td class="group-start"></td><td>${fmt(t.gold)}</td><td>${fmt(t.net)}</td>`;
+
+  return `
+    <details class="hedge-compare">
+      <summary>How did my hedge compare?</summary>
+      <div class="hedge-compare__body">
+        <p class="small">
+          You chose <strong>${c.chosen.label}</strong>. This table sets it beside <strong>${c.other.label}</strong>
+          on the ${path.label} path. The gold held is set when each interval opens, before the price moves.
+          Gold P/L is that position times the price change, and net P/L adds the short-put P/L, which is the same
+          for both. All P/L is in royal coins.
+        </p>
+        <div class="table-scroll" role="region" aria-label="Interval-by-interval hedge comparison" tabindex="0">
+          <table class="data-table compare-table">
+            <thead>
+              <tr>
+                <th scope="col" rowspan="2">Interval</th>
+                <th scope="col" rowspan="2">Gold price</th>
+                <th scope="col" rowspan="2">Opening put delta</th>
+                <th scope="col" rowspan="2">Short-put P/L</th>
+                <th scope="colgroup" colspan="3" class="group-start">Your choice: ${c.chosen.label}</th>
+                <th scope="colgroup" colspan="3" class="group-start">Comparison: ${c.other.label}</th>
+              </tr>
+              <tr>${legHeads}${legHeads}</tr>
+            </thead>
+            <tbody>${body}</tbody>
+            <tfoot>
+              <tr><th scope="row">Total</th><td></td><td></td><td>${fmt(c.totals.put)}</td>` +
+              `${totalCells(c.totals.mine)}${totalCells(c.totals.other)}</tr>
+            </tfoot>
+          </table>
+        </div>
+        <p class="scroll-hint">Tip: scroll the table sideways to see every column.</p>
+        <p class="small">
+          Find the interval where the two net P/L figures are furthest apart, and work out why from the gold held.
+          Then open the answer.
+        </p>
+        <details class="hedge-compare__answer">
+          <summary>Which interval mattered most?</summary>
+          ${explainDecisiveInterval(c)}
+        </details>
+      </div>
+    </details>`;
+}
+
 /* ----------------------- Key-lesson library ----------------------- */
 
 // Named, targeted debrief lessons (Ea-Nasir style). Each is a function of the
@@ -675,6 +797,7 @@ function revealMarket() {
     </div>`;
 
   renderStrategyTable("revealMatrix", path.key);
+  $("hedgeComparison").innerHTML = hedgeComparisonHTML(chosen.key, path);
 
   // Only hint at sideways scrolling when the matrix actually overflows.
   const scroller = $("revealResult").querySelector(".table-scroll");
@@ -705,6 +828,7 @@ function faceAnotherMarket() {
   $("choiceFeedback").innerHTML = "";
   $("drillFeedback").innerHTML = "";
   $("revealResult").innerHTML = "";
+  $("hedgeComparison").innerHTML = "";
 
   ["sec-choice", "sec-reveal"].forEach((id) => hide(id));
   hide("toReveal");

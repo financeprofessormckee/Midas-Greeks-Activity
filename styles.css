@@ -421,6 +421,43 @@ pre#summary {
   margin: 16px 0 4px;
 }
 
+/* --- Interval-by-interval hedge comparison --- */
+.hedge-compare {
+  margin: 18px 0;
+  border: 1px dashed #b89a5a;
+  border-radius: 8px;
+  background: #faf4e6;
+}
+.hedge-compare summary {
+  cursor: pointer;
+  padding: 12px 16px;
+  font-family: 'Raleway', Arial, sans-serif;
+  font-weight: 600;
+  color: #5C0025;
+  list-style-position: inside;
+}
+.hedge-compare summary:hover { color: #45001c; text-decoration: underline; }
+.hedge-compare__body { padding: 0 16px 16px; }
+.hedge-compare__answer { border-top: 1px solid #c8b99a; }
+.hedge-compare__answer > summary { padding: 12px 0; margin-bottom: 6px; }
+.hedge-compare__answer p { margin: 0 0 10px; font-size: 0.95rem; line-height: 1.6; }
+
+.compare-table { font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.compare-table th, .compare-table td { padding: 7px 6px; }
+.compare-table td { white-space: nowrap; }
+.compare-table thead tr:nth-child(2) th { text-align: center; }
+.compare-table tbody th, .compare-table tfoot th { white-space: nowrap; }
+.compare-table .group-start { border-left: 2px solid #8a7a55; }
+.compare-table tfoot th, .compare-table tfoot td {
+  border-top: 2px solid #8a7a55;
+  background: #efe6d2;
+  font-weight: 700;
+}
+/* The table fits the card above this width. */
+@media (min-width: 761px) {
+  .hedge-compare .scroll-hint { display: none; }
+}
+
 /* --- Reveal headline --- */
 .reveal-headline {
   font-family: 'Raleway', Arial, sans-serif;
@@ -515,6 +552,16 @@ pre#summary {
   }
   .results-matrix thead th:first-child { background: #efe6d2; }
   .results-matrix tbody tr:nth-child(even) td:first-child { background: #f7f1e3; }
+
+  .hedge-compare__body { padding: 0 10px 12px; }
+  .compare-table { font-size: 0.78rem; }
+  .compare-table tr:first-child th:first-child,
+  .compare-table th[scope="row"] {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: #efe6d2;
+  }
 }
 
 @media print {

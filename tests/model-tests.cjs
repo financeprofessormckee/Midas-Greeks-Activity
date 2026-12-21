@@ -223,4 +223,69 @@ const safetyLesson = lessonFor('dynamic', loom, 'glut').lesson.body;
 equal(safetyLesson.includes('\u22121,600') && safetyLesson.includes('\u221222,000'), true,
   'Safety lesson quotes the hedged and naked glut losses');
 
+// Interval-by-interval comparison under the reveal (issue #2).
+const compare = runInContext(`({ compareHedges, explainDecisiveInterval, hedgeComparisonHTML })`, context);
+
+// Whipsaw, static against dynamic, from the figures in the issue: gold rebounds
+// 85 to 100 in t2-t3 with the static hedge short 600 oz and the dynamic 790 oz.
+const whip = compare.compareHedges('static', whipsaw);
+equal([whip.chosen.key, whip.other.key], ['static', 'dynamic'], 'Static is compared with dynamic');
+const rebound = whip.rows[2];
+equal([rebound.from, rebound.to, rebound.delta], [85, 100, -0.79], 'Whipsaw t2-t3: price move and opening delta');
+close(rebound.put, 14000, 'Whipsaw t2-t3: both hedges earn 14,000 on the puts');
+close(rebound.mine.pos, -600, 'Whipsaw t2-t3: static gold position');
+close(rebound.other.pos, -790, 'Whipsaw t2-t3: dynamic gold position');
+close(rebound.mine.gold, -9000, 'Whipsaw t2-t3: static gold P/L');
+close(rebound.other.gold, -11850, 'Whipsaw t2-t3: dynamic gold P/L');
+close(rebound.mine.net, 5000, 'Whipsaw t2-t3: static interval net');
+close(rebound.other.net, 2150, 'Whipsaw t2-t3: dynamic interval net');
+close(whip.totals.mine.net, 8000, 'Whipsaw: static final P/L');
+close(whip.totals.other.net, 5150, 'Whipsaw: dynamic final P/L');
+equal(whip.decisive === rebound, true, 'Whipsaw: t2-t3 is the decisive interval');
+for (const i of [0, 1, 3]) close(whip.rows[i].gap, 0, `Whipsaw: no static-dynamic gap in interval ${i + 1}`);
+
+// Gold Glut: the larger dynamic short saves 2,400 during the final fall.
+const glutGap = compare.compareHedges('dynamic', glut);
+equal([glutGap.chosen.key, glutGap.other.key], ['dynamic', 'static'], 'Dynamic is compared with static');
+equal(glutGap.decisive.label, 't3 → t4', 'Glut: the final fall is decisive');
+close(glutGap.decisive.gap, 2400, 'Glut: the dynamic hedge saves 2,400 in the final fall');
+
+// Decisive interval for every choice and market: label, gap there, total gap.
+const decisiveCases = [
+  ['naked',   'glut',    't3 → t4', -11400, -20400],
+  ['naked',   'steady',  't2 → t3',   1040,   1040],
+  ['naked',   'whipsaw', 't2 → t3',  11850,   2850],
+  ['static',  'glut',    't3 → t4',  -2400,  -2400],
+  ['static',  'steady',  't2 → t3',   -160,   -160],
+  ['static',  'whipsaw', 't2 → t3',   2850,   2850],
+  ['dynamic', 'glut',    't3 → t4',   2400,   2400],
+  ['dynamic', 'steady',  't2 → t3',    160,    160],
+  ['dynamic', 'whipsaw', 't2 → t3',  -2850,  -2850],
+];
+for (const [chosenKey, pathKey, label, gap, totalGap] of decisiveCases) {
+  const path = model.pathByKey(pathKey);
+  const result = compare.compareHedges(chosenKey, path);
+  const name = `${chosenKey} on ${pathKey}`;
+  equal(result.decisive.label, label, `${name}: decisive interval`);
+  close(result.decisive.gap, gap, `${name}: gap in the decisive interval`);
+  close(result.totals.gap, totalGap, `${name}: gap in final P/L`);
+  close(result.totals.mine.net, result.chosen.totalPL(path), `${name}: total matches the payoff matrix`);
+  close(result.totals.other.net, result.other.totalPL(path), `${name}: comparison total matches the payoff matrix`);
+}
+
+const whipText = compare.explainDecisiveInterval(whip);
+equal(['t2 → t3', 'rose from 85 to 100', '−0.79', 'short 600 oz', 'short 790 oz', '190 oz more',
+  'cost it 2,850 coins', 'entire 2,850-coin difference'].every(text => whipText.includes(text)), true,
+'Whipsaw explanation quotes the figures behind the gap');
+const nakedText = compare.explainDecisiveInterval(compare.compareHedges('naked', whipsaw));
+equal(['holding no gold', '+11,850 here', '−9,000 across', '+2,850 in final'].every(text => nakedText.includes(text)), true,
+  'Naked explanation accounts for the offsetting intervals');
+
+// The decisive interval must stay behind its own disclosure, and both start closed.
+const compareHTML = compare.hedgeComparisonHTML('static', whipsaw);
+equal(compareHTML.split('<details').length - 1, 2, 'Comparison has an outer and an inner disclosure');
+equal(/<details[^>]*\sopen/.test(compareHTML), false, 'Both disclosures start collapsed');
+equal(compareHTML.indexOf('made the largest difference') > compareHTML.indexOf('hedge-compare__answer'), true,
+  'The decisive interval is named only inside the inner disclosure');
+
 console.log(`${checks} hedge model checks passed.`);
