@@ -586,6 +586,7 @@ const LESSON_CODA = "Judge a hedge by the distribution of markets you might have
 
 function drawOmen() {
   trackEvent('start', 'Activity started (omen drawn)');
+  clearRun(); // every omen starts a new run, whichever button deals it
   state.omen = OMENS[Math.floor(Math.random() * OMENS.length)];
 
   renderOmenCard(state.omen);
@@ -813,10 +814,9 @@ function revealMarket() {
   $("revealResult").focus({ preventScroll: true });
 }
 
-// Clear per-run state and UI, then draw a fresh omen. Completed runs stay in
-// state.runs so the discussion summary can span multiple attempts.
-function faceAnotherMarket() {
-  trackEvent('face-another', 'Faced another market');
+// Clear per-run state and UI. Completed runs stay in state.runs so the
+// discussion summary can span multiple attempts.
+function clearRun() {
   state.omen = null;
   state.chosenStrategy = null;
   state.justification = "";
@@ -835,7 +835,10 @@ function faceAnotherMarket() {
   hide("revealReminder");
   hide("revealActions");
   $("mathDrill").open = false;
+}
 
+function faceAnotherMarket() {
+  trackEvent('face-another', 'Faced another market');
   drawOmen();
 }
 
