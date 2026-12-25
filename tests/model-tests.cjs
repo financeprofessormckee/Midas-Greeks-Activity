@@ -288,4 +288,498 @@ equal(/<details[^>]*\sopen/.test(compareHTML), false, 'Both disclosures start co
 equal(compareHTML.indexOf('made the largest difference') > compareHTML.indexOf('hedge-compare__answer'), true,
   'The decisive interval is named only inside the inner disclosure');
 
-console.log(`${checks} hedge model checks passed.`);
+// Read the page as a student does: the words without the markup, and tables a row at a time, with
+// brackets around the column highlighted as the market that occurred.
+const symbols = {
+  '&minus;': '−', '&times;': '×', '&mdash;': '—', '&larr;': '←', '&rarr;': '→',
+  '&ldquo;': '“', '&rdquo;': '”', '&#9733;': '★',
+};
+function words(html) {
+  return html.replace(/<[^>]+>/g, ' ').replace(/&#?\w+;/g, code => symbols[code] ?? code).replace(/\s+/g, ' ').trim();
+}
+function rows(html) {
+  return html.match(/<tr[\s\S]*?<\/tr>/g).map(row => row.match(/<t[hd][\s\S]*?<\/t[hd]>/g)
+    .map(cell => (cell.includes('col-realized') ? `[${words(cell)}]` : words(cell))).join(' | '));
+}
+// The figures, hedges and markets a passage names, in order. The prose between them is skipped, so
+// rewording it breaks nothing here, but a wrong figure does.
+function facts(html) {
+  return (words(html).match(
+    /[+−]\d+(,\d{3})*(\.\d)?|\d+%|above|below|Naked|Static hedge|Dynamic hedge|Gold Glut|Steady Market|Whipsaw/g,
+  ) ?? []).join(' ');
+}
+
+// The larger short gains when gold falls (160 oz x 15 coins) and loses when it rises (80 oz x 2).
+for (const [hedge, path, sentence] of [
+  ['static', glut, 'The dynamic hedge was short 160 oz more, which earned it 2,400 coins'],
+  ['dynamic', model.pathByKey('steady'), 'The static hedge was short 80 oz more, which cost it 160 coins'],
+]) equal(words(compare.explainDecisiveInterval(compare.compareHedges(hedge, path))).includes(sentence), true, sentence);
+
+// The three markets share today's prices, because the student hedges before knowing which one will
+// come. With no interest, a put is worth at least what exercising it now would pay and at most the
+// strike, and its delta lies between −1 and 0.
+for (const { key, S, P, delta } of model.PATHS) {
+  equal([S[0], P[0], delta[0]], [100, 8, -0.6], `${key}: starts from today's gold price, put value and delta`);
+  equal(P.every((value, i) => value >= Math.max(100 - S[i], 0) && value <= 100), true,
+    `${key}: no put value allows an arbitrage`);
+  equal(delta.slice(0, 4).every(value => value >= -1 && value <= 0), true, `${key}: put deltas lie between −1 and 0`);
+}
+// index.html writes these terms out as text, so they must match the model.
+const { N, K, S0, P0, staticHedge } = extra.CONFIG;
+equal(N, 10 * 100, 'Exposure is 10 contracts of 100 ounces');
+const ounces = N.toLocaleString('en-US');
+const deltas = Array.from(glut.delta.slice(0, 4), delta => `−${Math.abs(delta).toFixed(2)}`);
+for (const quote of [
+  `short ${ounces} ounces of gold puts (10 contracts × 100 ounces), struck at K = ${K} royal coins`,
+  `Put option contracts sold 10 Contract size 100 ounces of gold Total option exposure N ${ounces} ounces ` +
+    `Strike price K ${K} royal coins / ounce Starting gold price S ${S0} Starting put value P ${P0}`,
+  `(short ${staticHedge} oz)`, `sell ${staticHedge} oz once`, `Put deltas: ${stageList(deltas)}`,
+  `gold falls ${glut.S[0]} → ${glut.S[1]} (and holds) → ${glut.S[4]} at expiration`,
+]) equal(words(pageHTML).includes(quote), true, `The page says "${quote}"`);
+
+// The rest of the file plays whole rounds through the page's own buttons. The stand-in page has the
+// ids, radio buttons and hidden sections of index.html, so a button that is never wired up, or a
+// step that never opens, fails here as it would in class.
+function openPage() {
+  const elements = {};
+  const page = {
+    $: id => elements[id] ?? null,
+    click: id => elements[id].handlers.click(),
+    type(id, text) { elements[id].value = text; elements[id].handlers.input(); },
+    radios: Array.from(pageHTML.matchAll(/name="strategy" value="(\w+)"/g), ([, value]) => ({ value, checked: false })),
+    window: { getSelection: () => ({ removeAllRanges() {}, addRange(range) { page.selected = range.node; } }) },
+    navigator: {},
+  };
+  function fakeElement(id, hidden) {
+    const classList = new Set(hidden ? ['hidden'] : []);
+    classList.contains = classList.has;
+    classList.remove = (...names) => names.forEach(name => classList.delete(name));
+    const parts = {};
+    let markup = '';
+    return {
+      value: '', textContent: '', style: {}, handlers: {}, classList,
+      addEventListener(type, handler) { this.handlers[type] = handler; },
+      focus() { page.focused = id; },
+      scrollIntoView() { page.scrolledTo = id; },
+      querySelector: selector => parts[selector] ??= fakeElement(),
+      get innerHTML() { return markup; },
+      set innerHTML(html) { markup = html; addElements(html); },
+    };
+  }
+  function addElements(html) {
+    for (const [tag, id] of html.matchAll(/<[^>]* id="([^"]+)"[^>]*>/g)) {
+      elements[id] = fakeElement(id, /class="[^"]*\bhidden\b/.test(tag));
+    }
+  }
+  addElements(pageHTML);
+  const app = createContext({
+    window: page.window,
+    navigator: page.navigator,
+    document: {
+      getElementById: page.$,
+      querySelector: selector => (selector === 'input[name="strategy"]:checked'
+        && page.radios.find(radio => radio.checked)) || null,
+      createRange: () => ({ selectNodeContents(node) { this.node = node; } }),
+    },
+  });
+  runInContext(readFileSync(appPath, 'utf8'), app, { filename: appPath });
+  runInContext('Math', app).random = () => page.random;
+  return page;
+}
+
+// Hand-worked results as the page writes them, for Gold Glut, Steady Market and Whipsaw in turn.
+// Every hedge does worst on the Glut, so results[0] is its worst case. Regret is the best P/L on
+// that market minus the hedge's own.
+const markets = ['Gold Glut', 'Steady Market', 'Whipsaw'];
+const shortNames = ['Glut', 'Steady', 'Whipsaw'];
+const hedges = {
+  naked: { label: 'Naked', results: ['−22,000', '+8,000', '+8,000'], regret: ['+20,400', '0', '0'] },
+  static: { label: 'Static hedge', results: ['−4,000', '+6,800', '+8,000'], regret: ['+2,400', '+1,200', '0'] },
+  dynamic: { label: 'Dynamic hedge', results: ['−1,600', '+6,960', '+5,150'], regret: ['0', '+1,040', '+2,850'] },
+};
+// Under each omen: a hedge's expected P/L, then its luck on each market, which is the P/L there minus
+// the expected P/L. On The Glut Looms the naked book expects 60% of −22,000 plus 40% of +8,000, or
+// −10,000. Weighted by the omen's odds, the three figures for luck average to zero.
+const omens = {
+  loom: {
+    title: 'The Glut Looms', odds: [60, 20, 20],
+    naked: ['−10,000.0', '−12,000', '+18,000', '+18,000'],
+    static: ['+560.0', '−4,560', '+6,240', '+7,440'],
+    dynamic: ['+1,462.0', '−3,062', '+5,498', '+3,688'],
+  },
+  calm: {
+    title: 'Calm Before the Mint', odds: [20, 60, 20],
+    naked: ['+2,000.0', '−24,000', '+6,000', '+6,000'],
+    static: ['+4,880.0', '−8,880', '+1,920', '+3,120'],
+    dynamic: ['+4,886.0', '−6,486', '+2,074', '+264'],
+  },
+  cross: {
+    title: 'Crosscurrents', odds: [30, 20, 50],
+    naked: ['−1,000.0', '−21,000', '+9,000', '+9,000'],
+    static: ['+4,160.0', '−8,160', '+2,640', '+3,840'],
+    dynamic: ['+3,487.0', '−5,087', '+3,473', '+1,663'],
+  },
+};
+// What the reveal says about each hedge on each market: the outcome verdict and its figures (P/L,
+// best hedge, regret), then the debrief lesson and its figures. ODDS is the omen's odds of a glut.
+const debriefs = {
+  naked: [
+    ['A loss this time.', 'Naked −22,000 Dynamic hedge −1,600 Gold Glut +20,400',
+      'The tail you left open is the one that hit', 'Naked −22,000 Gold Glut Dynamic hedge −1,600'],
+    ['Best outcome on this path.', 'Naked +8,000 Steady Market',
+      'Good outcomes flatter risky decisions', '+8,000 −22,000 −1,600 Dynamic hedge Gold Glut ODDS'],
+    ['Best outcome on this path.', 'Naked +8,000 Whipsaw',
+      'Good outcomes flatter risky decisions', '+8,000 −22,000 −1,600 Dynamic hedge Gold Glut ODDS'],
+  ],
+  static: [
+    ['A loss this time.', 'Static hedge −4,000 Dynamic hedge −1,600 Gold Glut +2,400',
+      'The tail you left open is the one that hit', 'Static hedge −4,000 Gold Glut Dynamic hedge −1,600'],
+    ['Profitable, but not the best.', 'Static hedge +6,800 Naked +8,000 Steady Market +1,200',
+      'Good outcomes flatter risky decisions', '+6,800 −4,000 −1,600 Dynamic hedge Gold Glut ODDS'],
+    ['Best outcome on this path.', 'Static hedge +8,000 Whipsaw',
+      'Good outcomes flatter risky decisions', '+8,000 −4,000 −1,600 Dynamic hedge Gold Glut ODDS'],
+  ],
+  dynamic: [
+    ['Best outcome on this path.', 'Dynamic hedge −1,600 Gold Glut',
+      'You were paid in safety, not in coins', 'Dynamic hedge −1,600 −1,600 −22,000 Gold Glut −22,000 −1,600'],
+    ['Profitable, but not the best.', 'Dynamic hedge +6,960 Naked +8,000 Steady Market +1,040',
+      'Insurance you didn\'t end up needing', '+8,000 Dynamic hedge Gold Glut −22,000'],
+    ['Profitable, but not the best.', 'Dynamic hedge +5,150 Naked Static hedge +8,000 Whipsaw +2,850',
+      'Gamma is not free — even when you hedge correctly', '+5,150 +8,000'],
+  ],
+};
+
+// The interval comparison for the static hedge, worked by hand and laid out like the page: interval,
+// gold price, put delta and short-put P/L, then the static hedge's gold held, gold P/L and net P/L,
+// then the dynamic hedge's. The puts earn 1,000 times the fall in their value, gold earns the ounces
+// held times the price change, and net is the two together. The cash from the dynamic hedge's trades
+// gives the same totals. On the Glut it sells 600 oz at 100, 180 at 85 and 20 at 85, then buys back
+// 40 at 85 and 760 at 70, which leaves +20,400.
+const intervalHeadings = 'Gold held (oz) | Gold P/L | Net P/L | Gold held (oz) | Gold P/L | Net P/L';
+const intervals = [
+  [ // Gold Glut
+    't0 → t1 | 100 → 85 | −0.60 | −10,000 | −600 | +9,000 | −1,000 | −600 | +9,000 | −1,000',
+    't1 → t2 | 85 → 85 | −0.78 | −4,000 | −600 | 0 | −4,000 | −780 | 0 | −4,000',
+    't2 → t3 | 85 → 85 | −0.80 | +5,000 | −600 | 0 | +5,000 | −800 | 0 | +5,000',
+    't3 → t4 | 85 → 70 | −0.76 | −13,000 | −600 | +9,000 | −4,000 | −760 | +11,400 | −1,600',
+    'Total |  |  | −22,000 |  | +18,000 | −4,000 |  | +20,400 | −1,600',
+  ],
+  [ // Steady Market
+    't0 → t1 | 100 → 100 | −0.60 | +1,000 | −600 | 0 | +1,000 | −600 | 0 | +1,000',
+    't1 → t2 | 100 → 100 | −0.55 | +1,000 | −600 | 0 | +1,000 | −550 | 0 | +1,000',
+    't2 → t3 | 100 → 102 | −0.52 | +3,000 | −600 | −1,200 | +1,800 | −520 | −1,040 | +1,960',
+    't3 → t4 | 102 → 102 | −0.30 | +3,000 | −600 | 0 | +3,000 | −300 | 0 | +3,000',
+    'Total |  |  | +8,000 |  | −1,200 | +6,800 |  | −1,040 | +6,960',
+  ],
+  [ // Whipsaw
+    't0 → t1 | 100 → 85 | −0.60 | −10,000 | −600 | +9,000 | −1,000 | −600 | +9,000 | −1,000',
+    't1 → t2 | 85 → 85 | −0.78 | −2,000 | −600 | 0 | −2,000 | −780 | 0 | −2,000',
+    't2 → t3 | 85 → 100 | −0.79 | +14,000 | −600 | −9,000 | +5,000 | −790 | −11,850 | +2,150',
+    't3 → t4 | 100 → 100 | −0.45 | +6,000 | −600 | 0 | +6,000 | −450 | 0 | +6,000',
+    'Total |  |  | +8,000 |  | 0 | +8,000 |  | −2,850 | +5,150',
+  ],
+];
+
+// The strategy table and the submitted summary for a round.
+function strategyRows(omen, chosen, occurred) {
+  const mark = (cell, i) => (i === occurred ? `[${cell}]` : cell);
+  return [
+    ['Strategy', ...omens[omen].odds.map((share, i) => mark(`${shortNames[i]} ${share}%`, i)), 'Worst case', 'E[P/L]'],
+    ...Object.entries(hedges).map(([key, { label, results }]) => [
+      label + (key === chosen ? ' ← you' : '') + (key === 'dynamic' ? ' ★ lowest risk' : ''),
+      ...results.map(mark), results[0], omens[omen][key][0],
+    ]),
+  ].map(row => row.join(' | '));
+}
+function runSummary(number, omen, hedge, market, reasoning) {
+  const { label, results, regret } = hedges[hedge];
+  const [expected, ...luck] = omens[omen][hedge];
+  return `Run ${number} - Omen: ${omens[omen].title}
+  Hedge I chose: ${label}
+  My reasoning: ${reasoning}
+  Lowest-risk strategy: Dynamic hedge (worst case −1,600)
+  Realized market: ${markets[market]}
+  Strategy results:
+${Object.entries(hedges).map(([key, each]) =>
+    `    ${each.label}: realized ${each.results[market]} | worst ${each.results[0]} | E ${omens[omen][key][0]}`).join('\n')}
+  P/L from my choice: ${results[market]} (regret vs best this market: ${regret[market]})
+  My strategy's E[P/L]: ${expected} | luck (realized - E): ${luck[market]}
+  Risk-minimizing decision (chose lowest worst case)? ${hedge === 'dynamic' ? 'Yes' : 'No'}
+  Profitable outcome this market? ${results[market].startsWith('+') ? 'Yes' : 'No'}
+  Lesson: "${debriefs[hedge][market][2]}"`;
+}
+
+// Play a round. page.random is what Math.random() gives the page.
+function drawOmen(page, omen) {
+  page.random = (Object.keys(omens).indexOf(omen) + 0.5) / 3;
+  page.click(page.$('revealActions').classList.contains('hidden') ? 'drawBtn' : 'replayBtn');
+}
+function select(page, hedge, reasoning = '') {
+  for (const radio of page.radios) radio.checked = radio.value === hedge;
+  page.$('justification').value = reasoning;
+}
+function chooseAndReveal(page, hedge, marketDraw, reasoning) {
+  page.click('toStrategies');
+  page.click('toChoice');
+  select(page, hedge, reasoning);
+  page.click('submitChoice');
+  page.click('toReveal');
+  page.random = marketDraw;
+  page.click('revealBtn');
+}
+const strategyTable = table => rows(table.querySelector('thead').innerHTML + table.querySelector('tbody').innerHTML);
+const marketShown = page => facts(page.$('revealResult').innerHTML.split('</p>')[0]);
+
+// Random numbers spread evenly over their range deal the omens equally often, and the markets as
+// often as the omen card says.
+const dealing = openPage();
+const omensDealt = {};
+for (let i = 0; i < 300; i++) {
+  dealing.random = (i + 0.5) / 300;
+  dealing.click('drawBtn');
+  const title = words(dealing.$('omenCard').innerHTML.match(/<p class="prophecy-title">.*?<\/p>/)[0]);
+  omensDealt[title] = (omensDealt[title] ?? 0) + 1;
+}
+equal(omensDealt, { 'The Glut Looms': 100, 'Calm Before the Mint': 100, Crosscurrents: 100 }, 'Omens are equally likely');
+for (const [omen, { title, odds }] of Object.entries(omens)) {
+  drawOmen(dealing, omen);
+  equal(rows(dealing.$('omenCard').innerHTML).slice(1), markets.map((market, i) => `${market} | ${odds[i]}%`),
+    `${title}: odds on the card`);
+  equal(strategyTable(dealing.$('strategyTable')), strategyRows(omen), `${title}: strategy table before choosing`);
+  equal(facts(dealing.$('strategyNote').innerHTML).startsWith('Dynamic hedge −1,600 −22,000'), true,
+    `${title}: worst cases in the note`);
+  const marketsDealt = [0, 0, 0];
+  for (let i = 0; i < 100; i++) {
+    drawOmen(dealing, omen);
+    chooseAndReveal(dealing, 'dynamic', (i + 0.5) / 100);
+    marketsDealt[markets.indexOf(marketShown(dealing))] += 1;
+  }
+  equal(marketsDealt, odds, `${title}: markets are drawn with the odds on the card`);
+}
+
+// Charts are read back from their drawing, starting with the name that screen readers announce. Every
+// position must be a number inside the frame, or that part of the chart goes missing.
+function readCharts(html, name) {
+  return html.match(/<svg[\s\S]*?<\/figure>/g).map(svg => {
+    const [, width, height, spoken] = svg.match(/viewBox="0 0 (\d+) (\d+)" role="img" aria-label="(.*?)"/);
+    const inside = ([, axis, value]) => Number(value) >= 0 && Number(value) <= Number(axis === 'x' ? width : height);
+    equal(Array.from(svg.matchAll(/ c?([xy])[12]?="([^"]*)"/g)).every(inside), true, `${name}: all inside the chart`);
+    const heightOf = line => Number(svg.match(new RegExp(`y1="([\\d.]+)"[^>]*class="${line}"`))[1]);
+    return { svg, heightOf, text: `${spoken}: ${words(svg)}` };
+  });
+}
+
+// Gold prices are measured from the strike line at 100, with the Glut's fall to 70 as the scale.
+const goldPrices = [[100, 85, 85, 85, 70], [100, 100, 100, 102, 102], [100, 85, 85, 100, 100]];
+let pixelsPerCoin;
+for (const [i, { svg, heightOf, text }] of readCharts(dealing.$('pricePaths').innerHTML, 'Price charts').entries()) {
+  const points = svg.match(/<path d="M(.*?)"/)[1].split(' L').map(point => point.split(',').map(Number));
+  const [first, last] = [points[0], points[4]];
+  const strike = heightOf('diag-zero');
+  pixelsPerCoin ??= (last[1] - strike) / 30;
+  equal(points.map(([, y]) => Math.round(100 - (y - strike) / pixelsPerCoin)), goldPrices[i],
+    `${markets[i]} price chart: prices plotted`);
+  equal(points.map(([x]) => Math.round(4 * (x - first[0]) / (last[0] - first[0]))), [0, 1, 2, 3, 4],
+    `${markets[i]} price chart: stages evenly spaced`);
+  const labels = `K=100 ${goldPrices[i].slice(1).join(' ')} t0 t1 t2 t3 t4 stage`;
+  equal(text, `Gold price path for ${markets[i]}: ${labels} ${markets[i]}`, `${markets[i]} price chart: name and labels`);
+}
+
+// The reveal sets the student's hedge beside the lowest-risk one, or beside the naked book if they
+// chose the lowest risk. The page says a bar's width is the probability, its height is the P/L, the
+// dashed line is the expected P/L, and both charts share one scale. Positions are drawn to a tenth of
+// a pixel, or about 30 coins, so a bar may measure up to 45 coins out.
+function checkCharts(html, omen, hedge, market, round) {
+  const { title, odds } = omens[omen];
+  const pair = [[hedge, 'Your hedge'], hedge === 'dynamic' ? ['naked', 'Naked book'] : ['dynamic', 'Lowest risk']];
+  const bar = /x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)" class="dist-bar-(.*?)"/g;
+  const charts = readCharts(html, round).map(chart => ({
+    ...chart,
+    bars: Array.from(chart.svg.matchAll(bar), ([, left, top, width, height, look]) =>
+      ({ left: Number(left), top: Number(top), width: Number(width), height: Number(height), look })),
+  }));
+  const coins = text => Number(text.replace('−', '-').replace(/[+,]/g, ''));
+  const largest = Math.max(...pair.flatMap(([key]) => hedges[key].results.map(text => Math.abs(coins(text)))));
+  const coinsPerPixel = largest / Math.max(...charts.flatMap(({ bars }) => bars.map(({ height }) => height)));
+  const measures = (pixels, text) => Math.abs(pixels * coinsPerPixel - coins(text)) < 45;
+  for (const [i, [key, role]] of pair.entries()) {
+    const { label, results } = hedges[key];
+    const { text, bars, heightOf } = charts[i];
+    const name = `${round}, ${role} chart`;
+    const zero = heightOf('dist-zero');
+    const total = bars.reduce((sum, { width }) => sum + width, 0);
+    const labels = results.map((result, j) => `${result} ${shortNames[j]} ${odds[j]}%`).join(' ');
+    equal(text, `P/L distribution for ${label} under ${title}: ${labels} E ${omens[omen][key][0]} ${role}: ${label}`,
+      `${name}: name and labels`);
+    equal(bars.map(({ width }) => Math.round(100 * width / total)), odds, `${name}: bar widths`);
+    equal(bars.every(({ left }, j) => j === 0 || left > bars[j - 1].left + bars[j - 1].width), true,
+      `${name}: bars side by side`);
+    equal(bars.map(({ look }) => look), results.map((result, j) =>
+      (result.startsWith('+') ? 'pos' : 'neg') + (j === market ? ' dist-bar-realized' : '')), `${name}: colors and outline`);
+    // A gain stands on the zero line and a loss hangs from it.
+    equal(bars.every(({ top, height }, j) => (results[j].startsWith('+')
+      ? Math.abs(top + height - zero) < 0.2 && measures(height, results[j])
+      : Math.abs(top - zero) < 0.2 && measures(-height, results[j]))), true, `${name}: bar heights`);
+    equal(measures(zero - heightOf('dist-ev'), omens[omen][key][0]), true, `${name}: expected P/L line`);
+  }
+}
+
+// Every hedge on every market under every omen, all on one page. The dynamic hedge is the lowest risk
+// each time. The random number is the middle of the market's share of the odds.
+const rounds = openPage();
+let played = 0;
+for (const [omen, { title, odds, ...forecasts }] of Object.entries(omens)) {
+  for (const [hedge, { label, results }] of Object.entries(hedges)) {
+    for (const [market, occurred] of markets.entries()) {
+      const name = `${title}, ${label}, ${occurred}`;
+      const middle = odds.slice(0, market).reduce((sum, share) => sum + share, odds[market] / 2) / 100;
+      drawOmen(rounds, omen);
+      chooseAndReveal(rounds, hedge, middle, name);
+      rounds.click('toReflect');
+      played += 1;
+
+      const risk = hedge === 'dynamic' ? 'Dynamic hedge −1,600' : `${label} ${results[0]} Dynamic hedge −1,600`;
+      const choice = rounds.$('choiceFeedback').innerHTML;
+      equal(facts(choice), risk, `${name}: worst cases after choosing`);
+      equal(choice.includes('feedback-good'), hedge === 'dynamic', `${name}: only the lowest-risk choice is praised`);
+      equal(strategyTable(rounds.$('strategyTable')), strategyRows(omen, hedge), `${name}: strategy table after choosing`);
+
+      const html = rounds.$('revealResult').innerHTML;
+      const gained = results[market].startsWith('+');
+      equal(facts(html.split('<h3>')[0]), `${occurred} ${label} ${results[market]}`, `${name}: market and P/L`);
+      equal(html.includes(`payoff-${gained ? 'loss' : 'highlight'}`), false, `${name}: gains are green and losses are red`);
+      equal(strategyTable(rounds.$('revealMatrix')), strategyRows(omen, hedge, market),
+        `${name}: strategy table after the reveal`);
+      checkCharts(html, omen, hedge, market, name);
+
+      const [decision, outcome, chance] = html.match(/<div class="verdict-axis">.*?<\/div>/g);
+      const [, lessonTitle, lesson] = html.match(/<span class="lesson-title">(.*?)<\/span>([\s\S]*?)<em/);
+      const [verdict, outcomeFigures, expectedLesson, lessonFigures] = debriefs[hedge][market];
+      const [expected, ...luck] = forecasts[hedge];
+      equal(words(decision).includes('Sound risk management.'), hedge === 'dynamic', `${name}: decision verdict`);
+      equal(facts(decision), risk, `${name}: figures behind the decision verdict`);
+      equal(words(outcome).includes(verdict), true, `${name}: outcome verdict`);
+      equal(facts(outcome), outcomeFigures, `${name}: figures behind the outcome verdict`);
+      // Only +264 is inside the 1,000-coin band that app.js treats as a fair sample.
+      equal(facts(chance), luck[market] === '+264' ? expected
+        : `${luck[market]} ${gained ? 'above' : `below ${expected}`} ${expected}`, `${name}: luck`);
+      equal(lessonTitle, expectedLesson, `${name}: debrief lesson`);
+      equal(facts(lesson), lessonFigures.replace('ODDS', `${odds[0]}%`), `${name}: figures in the debrief lesson`);
+
+      const comparison = rounds.$('hedgeComparison').innerHTML;
+      const other = hedge === 'dynamic' ? 'Static hedge' : 'Dynamic hedge';
+      equal(facts(comparison.split('<tbody>')[0]), `${label} ${other} ${occurred} ${label} ${other}`,
+        `${name}: hedges compared`);
+      if (hedge === 'static') {
+        equal(rows(comparison).slice(1), [intervalHeadings, ...intervals[market]], `${name}: interval comparison`);
+      }
+      equal(rounds.$('summary').textContent.split('\n\n')[played], runSummary(played, omen, hedge, market, name),
+        `${name}: summary`);
+    }
+  }
+}
+
+// One student's session, from the first button to the summary they hand in. The usage counter here
+// is broken, which must not interrupt the activity, and it records what it was sent.
+const student = openPage();
+const counted = [];
+student.window.goatcounter = { count(event) { counted.push(event); throw new Error('Counter blocked'); } };
+const startsHidden = Array.from(pageHTML.matchAll(/class="[^"]*\bhidden" id="([^"]+)"/g), ([, id]) => id);
+let open = [];
+// Press a button and check which parts of the page are open, including those it should open.
+function press(button, ...opens) {
+  student.click(button);
+  open.push(...opens);
+  const showing = startsHidden.filter(id => !student.$(id).classList.contains('hidden'));
+  equal(showing, open, `Parts of the page open after ${button}`);
+  if (opens[0]?.startsWith('sec-')) equal(student.scrolledTo, opens[0], `${button} moves the page to the step it opens`);
+}
+
+student.random = 0.1; // The Glut Looms
+press('drawBtn', 'sec-omen', 'sec-brief');
+press('toStrategies', 'sec-strategies');
+
+// Each hint in the drill is a sum the student can finish by hand to reach the expected answer.
+student.$('mathDrill').open = true;
+press('checkDrill');
+for (const [id, answer, sum] of [
+  ['d-t0', '−600', '1,000 x -0.60'], ['d-t1', '−780', '1,000 x -0.78'],
+  ['d-t2', '−800', '1,000 x -0.80'], ['d-t3', '−760', '1,000 x -0.76'],
+  ['d-gold1', '+9,000', '-600 x (85 - 100)'], ['d-put1', '−10,000', '1,000 x (8 - 18)'],
+  ['d-cum', '−1,600', '-1,000 + -4,000 + 5,000 + -1,600'],
+]) {
+  const feedback = student.$(`${id}-r`).textContent;
+  equal(feedback.startsWith(`Expected ${answer}.`) && feedback.includes(sum), true, `${id}: the hint works out ${answer}`);
+  student.$(id).value = handAnswers[id];
+}
+press('checkDrill');
+equal(facts(student.$('drillFeedback').innerHTML), '−1,600 −22,000', 'The drill sets the hedged loss beside the naked one');
+equal([student.$('d-t0-r').textContent, student.$('d-t0-r').classList.contains('bad')], ['Correct: −600', false],
+  'A corrected answer is no longer marked wrong');
+
+press('toChoice', 'sec-choice');
+press('submitChoice');
+equal(words(student.$('choiceFeedback').innerHTML), 'Select a strategy first.', 'The reveal waits for a choice');
+select(student, 'naked', 'Keep the premium.');
+press('submitChoice', 'toReveal');
+select(student, 'static', '  Cheaper than rebalancing.  ');
+press('submitChoice');
+press('toReveal', 'sec-reveal');
+student.random = 0.3; // Gold Glut
+press('revealBtn', 'revealReminder', 'revealActions');
+equal(student.focused, 'revealResult', 'The reveal moves keyboard focus to the result');
+student.random = 0.9; // would be a Whipsaw
+press('revealBtn');
+equal(marketShown(student), 'Gold Glut', 'Pressing Reveal again does not draw another market');
+press('toReflect', 'sec-reflect');
+const fullSummary = (reflection, ...runs) => `GOLD & GAMMA: A DYNAMIC HEDGING SIMULATOR - DISCUSSION SUMMARY
+
+${runs.join('\n\n')}
+
+One lesson from the activity:
+${reflection}`;
+const firstRun = runSummary(1, 'loom', 'static', 0, 'Cheaper than rebalancing.');
+equal(student.$('summary').textContent, fullSummary('[No reflection entered]', firstRun),
+  'The summary has the last choice submitted');
+
+student.random = 0.5; // Calm Before the Mint
+open = ['sec-omen', 'sec-brief', 'sec-strategies', 'sec-reflect'];
+press('replayBtn');
+equal(['choiceFeedback', 'drillFeedback', 'revealResult', 'hedgeComparison'].map(id => student.$(id).innerHTML).join(''), '',
+  'Another market clears the last round\'s feedback');
+equal([student.radios.some(radio => radio.checked), student.$('justification').value, student.$('mathDrill').open],
+  [false, '', false], 'Another market clears the choice and closes the drill');
+chooseAndReveal(student, 'dynamic', 0.9); // Whipsaw
+const bothRuns = [firstRun, runSummary(2, 'calm', 'dynamic', 2, '[none entered]')];
+
+// Copying and printing bring the summary up to date first. If the browser refuses the copy, the
+// page says so and selects the summary for the student to copy.
+async function checkHandingIn() {
+  let copied;
+  student.navigator.clipboard = { async writeText(text) { copied = text; } };
+  await student.click('copyBtn');
+  equal(copied, fullSummary('[No reflection entered]', ...bothRuns), 'Copying takes both rounds');
+  equal(student.$('copyStatus').textContent.startsWith('Summary copied.'), true, 'The page confirms the copy');
+  student.navigator.clipboard.writeText = async () => { throw new Error('Clipboard blocked'); };
+  await student.click('copyBtn');
+  equal(student.$('copyStatus').textContent.startsWith('Clipboard access was blocked.'), true, 'A refused copy is reported');
+  equal(student.selected === student.$('summary'), true, 'A refused copy selects the summary');
+
+  let printed;
+  student.window.print = () => { printed = student.$('summary').textContent; };
+  student.$('reflection').value = ' Hedge the worst case. ';
+  student.click('printBtn');
+  equal(printed, fullSummary('Hedge the worst case.', ...bothRuns), 'Printing includes the reflection');
+  student.type('reflection', 'Hedge the tail.');
+  equal(student.$('summary').textContent, fullSummary('Hedge the tail.', ...bothRuns),
+    'The summary follows the reflection as it is typed');
+
+  // The page promises to store nothing about the student, so the counter hears only the steps taken.
+  equal(counted.map(({ path }) => path).join(' '), 'start check-math check-math choose-naked choose-static ' +
+    'reveal-glut face-another start choose-dynamic reveal-whipsaw copy-summary copy-summary',
+  'The usage counter hears each step');
+  equal(/premium|rebalancing|worst case|tail/.test(JSON.stringify(counted)), false,
+    'The usage counter never hears what a student typed');
+}
+
+checkHandingIn().then(() => console.log(`${checks} hedge model checks passed.`));
