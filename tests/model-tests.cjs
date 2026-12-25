@@ -679,6 +679,39 @@ for (const [omen, { title, odds, ...forecasts }] of Object.entries(omens)) {
   }
 }
 
+// "Read the Omens and Begin" stays on the page, so a student can press it again after any step. Like
+// "Face Another Market", it must start a new round: nothing carries over from the last omen, and the
+// summary has the first round only if its market was revealed.
+const oneRound = [
+  'drawBtn', 'toStrategies', 'checkDrill', 'toChoice', 'submitChoice', 'toReveal', 'revealBtn', 'toReflect',
+];
+for (let steps = oneRound.length; steps > 0; steps--) {
+  const name = `Beginning again after ${oneRound[steps - 1]}`;
+  const restarted = openPage();
+  restarted.random = 0.1; // The Glut Looms, then a Gold Glut
+  for (const button of oneRound.slice(0, steps)) {
+    if (button === 'submitChoice') select(restarted, 'static', 'A glut is likely.');
+    restarted.click(button);
+  }
+  restarted.random = 0.5; // Calm Before the Mint, then a Steady Market
+  restarted.click('drawBtn');
+  equal(['sec-choice', 'toReveal', 'sec-reveal', 'revealReminder', 'revealActions']
+    .filter(id => !restarted.$(id).classList.contains('hidden')), [], `${name} closes Steps 2 and 3`);
+  equal(['drillFeedback', 'choiceFeedback', 'revealResult', 'hedgeComparison']
+    .filter(id => restarted.$(id).innerHTML), [], `${name} clears the last round's feedback and result`);
+  equal([restarted.radios.some(radio => radio.checked), restarted.$('justification').value], [false, ''],
+    `${name} clears the choice`);
+  equal(strategyTable(restarted.$('strategyTable')), strategyRows('calm'),
+    `${name} shows the new omen's strategy table, with no hedge marked`);
+
+  chooseAndReveal(restarted, 'dynamic', 0.5, 'Calm is likely.');
+  restarted.click('toReflect');
+  const earlier = steps > oneRound.indexOf('revealBtn') ? [runSummary(1, 'loom', 'static', 0, 'A glut is likely.')] : [];
+  equal(restarted.$('summary').textContent.split('\n\n').slice(1, -1),
+    [...earlier, runSummary(earlier.length + 1, 'calm', 'dynamic', 1, 'Calm is likely.')],
+    `${name}: the summary has each round that was revealed`);
+}
+
 // One student's session, from the first button to the summary they hand in. The usage counter here
 // is broken, which must not interrupt the activity, and it records what it was sent.
 const student = openPage();
