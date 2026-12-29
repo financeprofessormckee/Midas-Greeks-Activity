@@ -50,6 +50,28 @@ for (const [key, intrinsicValue, ...payoffs] of payoffCases) {
   }
 }
 
+// Move only the expiry price by one coin either way, keeping the t3 hedge.
+// Below 100 a one-coin rise gains 1,000 on the short puts. Above 100 they expire
+// worthless. At 100 only the down move costs the desk 1,000. The dynamic
+// shorts are 760, 300 and 450 oz, even on paths with no original final move.
+for (const [key, downPut, upPut, downPL, upPL] of [
+  // Expiry put quotes at S − 1 and S + 1, then P/L changes for naked, static, dynamic.
+  ['glut',    31, 29, [-1000, -400, -240], [1000, 400, 240]],
+  ['steady',   0,  0, [    0,  600,  300], [   0, -600, -300]],
+  ['whipsaw',  1,  0, [-1000, -400, -550], [   0, -600, -450]],
+]) {
+  const path = model.pathByKey(key);
+  for (const [move, put, changes] of [[-1, downPut, downPL], [1, upPut, upPL]]) {
+    const shifted = { ...path, S: path.S.slice(), P: path.P.slice() };
+    shifted.S[4] += move;
+    shifted.P[4] = put;
+    for (const [index, strategy] of strategies.entries()) {
+      close(strategy.totalPL(shifted) - strategy.totalPL(path), changes[index],
+        `${key}: ${strategy.key} P/L change when gold expires at ${shifted.S[4]}`);
+    }
+  }
+}
+
 // A move confined to t1–t2 isolates the t1 hedge. Short 700 oz gains 7,000
 // during the 10-coin drop and the short puts lose 2,000.
 const midPathDrop = {
